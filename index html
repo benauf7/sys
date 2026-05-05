@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>نظام إدارة المخازن - النسخة الثابتة</title>
+  <!-- Bootstrap 5 + Icons + Charts + jsPDF -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+  <style>
+    body { font-family: 'Tahoma', sans-serif; background: #f4f6f9; }
+    .card-hover { transition: 0.2s; cursor: pointer; }
+    .card-hover:hover { transform: translateY(-5px); box-shadow: 0 0.5rem 1rem rgba(0,0,0,0.15); }
+    .nav-tabs .nav-link { font-weight: bold; }
+    table.table-sm th, table.table-sm td { vertical-align: middle; }
+    .bg-invoice { background: #fff; border-right: 4px solid #0d6efd; }
+  </style>
+</head>
+<body>
+
+<div class="container py-4">
+  <h1 class="text-center mb-4"><i class="bi bi-shop"></i> نظام إدارة المخازن والشركة</h1>
+
+  <!-- Tabs التبويبات -->
+  <ul class="nav nav-tabs mb-4" id="myTab" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active" id="products-tab" data-bs-toggle="tab" data-bs-target="#products" type="button" role="tab">📦 المنتجات</button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="invoices-tab" data-bs-toggle="tab" data-bs-target="#invoices" type="button" role="tab">🧾 الفواتير</button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="analysis-tab" data-bs-toggle="tab" data-bs-target="#analysis" type="button" role="tab">📊 تحليل البيانات</button>
+    </li>
+  </ul>
+
+  <div class="tab-content">
+    <!-- ========================== قسم المنتجات ========================== -->
+    <div class="tab-pane fade show active" id="products" role="tabpanel">
+      <div class="d-flex justify-content-between mb-3">
+        <h3>المنتجات</h3>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#productModal" onclick="clearProductForm()"><i class="bi bi-plus-lg"></i> منتج جديد</button>
+      </div>
+      <input type="text" id="searchProduct" class="form-control mb-3" placeholder="🔍 بحث بالاسم أو SKU">
+      <table class="table table-bordered table-hover" id="productsTable">
+        <thead class="table-dark">
+          <tr><th>#</th><th>الاسم</th><th>SKU</th><th>السعر</th><th>الكمية</th><th>الإجراءات</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <!-- ========================== قسم الفواتير ========================== -->
+    <div class="tab-pane fade" id="invoices" role="tabpanel">
+      <div class="d-flex justify-content-between mb-3">
+        <h3>الفواتير</h3>
+        <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#newInvoiceModal"><i class="bi bi-receipt"></i> فاتورة جديدة</button>
+      </div>
+      <table class="table table-bordered" id="invoicesTable">
+        <thead class="table-dark">
+          <tr><th>رقم الفاتورة</th><th>العميل</th><th>التاريخ</th><th>الإجمالي</th><th>تصدير</th><th>تفاصيل</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <!-- ========================== قسم التحليل ========================== -->
+    <div class="tab-pane fade" id="analysis" role="tabpanel">
+      <div class="row">
+        <div class="col-md-6 mb-4"><canvas id="salesChart"></canvas></div>
+        <div class="col-md-6 mb-4"><canvas id="topProductsChart"></canvas></div>
+      </div>
+      <div class="row">
+        <div class="col-md-6"><div class="card p-3"><h5>⚠️ منتجات منخفضة المخزون (&lt;10)</h5><ul id="lowStockList" class="list-group"></ul></div></div>
+        <div class="col-md-6"><div class="card p-3"><h5>📈 ملخص سريع</h5><div id="summaryStats"></div></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ====================== مودال المنتج (إضافة/تعديل) ====================== -->
+<div class="modal fade" id="productModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header"><h5>بيانات المنتج</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <input type="hidden" id="productId">
+        <input type="text" id="prodName" class="form-control mb-2" placeholder="الاسم">
+        <input type="text" id="prodSku" class="form-control mb-2" placeholder="SKU">
+        <input type="number" id="prodPrice" class="form-control mb-2" placeholder="السعر">
+        <input type="number" id="prodQty" class="form-control mb-2" placeholder="الكمية">
+      </div>
+      <div class="modal-footer"><button class="btn btn-primary" onclick="saveProduct()">حفظ</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- ====================== مودال فاتورة جديدة ====================== -->
+<div class="modal fade" id="newInvoiceModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header"><h5>إنشاء فاتورة جديدة</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <label>اختر العميل</label>
+        <select id="invoiceCustomer" class="form-control mb-2"><option value="">بدون عميل</option></select>
+        <div id="invoiceItemsContainer"></div>
+        <button class="btn btn-secondary btn-sm mt-2" onclick="addInvoiceItemRow()"><i class="bi bi-plus"></i> إضافة منتج</button>
+      </div>
+      <div class="modal-footer"><button class="btn btn-success" onclick="createInvoice()">إنشاء الفاتورة</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- ====================== مودال عرض تفاصيل الفاتورة ====================== -->
+<div class="modal fade" id="detailsModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header"><h5>تفاصيل الفاتورة</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body" id="detailsContent"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  // ------------------------- البيانات الأولية (LocalStorage keys) -------------------------
+  let products = [];
+  let customers = [];
+  let invoices = [];
+  let invoiceItems = [];   // { id, invoiceId, productId, quantity, price }
+
+  // تحميل البيانات من localStorage
+  function loadData() {
+    products = JSON.parse(localStorage.getItem('products')) || [];
+    customers = JSON.parse(localStorage.getItem('customers')) || [];
+    invoices = JSON.parse(localStorage.getItem('invoices')) || [];
+    invoiceItems = JSON.parse(localStorage.getItem('invoiceItems')) || [];
+
+    // بيانات تجريبية لو كانت فارغة
+    if (products.length === 0) {
+      products = [
+        { id: 1, name: 'هاتف ذكي', sku: 'PH001', price: 2500, quantity: 50 },
+        { id: 2, name: 'حاسوب محمول', sku: 'LP002', price: 4500, quantity: 30 },
+        { id: 3, name: 'سماعة لاسلكية', sku: 'HP003', price: 350, quantity: 100 }
+      ];
+      localStorage.setItem('products', JSON.stringify(products));
+    }
+    if (customers.length === 0) {
+      customers = [{ id: 1, name: 'شركة الأمل', phone: '123456789', address: 'القاهرة' }];
+      localStorage.setItem('customers', JSON.stringify(customers));
+    }
+    if (invoices.length === 0 && invoiceItems.length === 0) {
+      // فاتورة تجريبية
+      const invId = Date.now();
+      invoices.push({ id: invId, invoiceNumber: 'INV-001', customerId: 1, date: new Date().toISOString().slice(0,10), total: 2500 });
+      invoiceItems.push({ id: Date.now()+1, invoiceId: invId, productId: 1, quantity: 1, price: 2500 });
+      localStorage.setItem('invoices', JSON.stringify(invoices));
+      localStorage.setItem('invoiceItems', JSON.stringify(invoiceItems));
+      // تحديث المخزون (للتجربة)
+      const prod = products.find(p => p.id === 1);
+      if (prod) prod.quantity -= 1;
+      localStorage.setItem('products', JSON.stringify(products));
+    }
+  }
+
+  function saveAll() {
+    localStorage.setItem('products', JSON.stringify(products));
+    localStorage.setItem('customers', JSON.stringify(customers));
+    localStorage.setItem('invoices', JSON.stringify(invoices));
+    localStorage.setItem('invoiceItems', JSON.stringify(invoiceItems));
+  }
+
+  // Helper: جلب العميل بالاسم
+  function getCustomerName(cid) {
+    const c = customers.find(c => c.id === cid);
+    return c ? c.name : 'عميل نقدي';
+  }
+
+  // ------------------------- إدارة المنتجات -------------------------
+  function renderProducts() {
+    const search = document.getElementById('searchProduct')?.value.toLowerCase() || '';
+    let filtered = products.filter(p => p.name.toLowerCase().includes(search) || p.sku.toLowerCase().includes(search));
+    const tbody = document.querySelector('#productsTable tbody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    filtered.forEach(p => {
+      tbody.innerHTML += `<tr>
+        <td>${p.id}</td><td>${p.name}</td><td>${p.sku}</td><td>${p.price}</td>
+        <td class="${p.quantity < 10 ? 'text-danger fw-bold' : ''}">${p.quantity}</td>
+        <td>
+          <button class="btn btn-sm btn-warning" onclick="editProduct(${p.id})"><i class="bi bi-pencil"></i></button>
+          <button class="btn btn-sm btn-danger" onclick="deleteProduct(${p.id})"><i class="bi bi-trash"></i></button>
+        </td>
+      </tr>`;
+    });
+  }
+
+  window.editProduct = (id) => {
+    const p = products.find(p => p.id === id);
+    if (!p) return;
+    document.getElementById('productId').value = p.id;
+    document.getElementById('prodName').value = p.name;
+    document.getElementById('prodSku').value = p.sku;
+    document.getElementById('prodPrice').value = p.price;
+    document.getElementById('prodQty').value = p.quantity;
+    new bootstrap.Modal(document.getElementById('productModal')).show();
+  };
+
+  window.saveProduct = () => {
+    const id = document.getElementById('productId').value;
+    const name = document.getElementById('prodName').value;
+    const sku = document.getElementById('prodSku').value;
+    const price = parseFloat(document.getElementById('prodPrice').value);
+    const quantity = parseInt(document.getElementById('prodQty').value);
+    if (!name || !sku || isNaN(price)) return alert('املأ الحقول الأساسية');
+
+    if (id) {
+      const index = products.findIndex(p => p.id == id);
+      if (index !== -1) {
+        products[index] = { ...products[index], name, sku, price, quantity };
+      }
+    } else {
+      const newId = products.length ? Math.max(...products.map(p => p.id)) + 1 : 1;
+      products.push({ id: newId, name, sku, price, quantity });
+    }
+    saveAll();
+    renderProducts();
+    bootstrap.Modal.getInstance(document.getElementById('productModal')).hide();
+    clearProductForm();
+    // تحديث قوائم المنتجات في الفواتير والتحليل
+    loadCustomersSelect();
+  };
+
+  window.deleteProduct = (id) => {
+    if (confirm('حذف المنتج سيؤثر على الفواتير السابقة. استمرار؟')) {
+      products = products.filter(p => p.id !== id);
+      saveAll();
+      renderProducts();
+      loadCustomersSelect();
+    }
+  };
+
+  window.clearProductForm = () => {
+    document.getElementById('productId').value = '';
+    document.getElementById('prodName').value = '';
+    document.getElementById('prodSku').value = '';
+    document.getElementById('prodPrice').value = '';
+    document.getElementById('prodQty').value = '';
+  };
+
+  // ------------------------- الفواتير -------------------------
+  function loadCustomersSelect() {
+    const select = document.getElementById('invoiceCustomer');
+    if (select) {
+      select.innerHTML = '<option value="">بدون عميل</option>' + customers.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    }
+  }
+
+  window.addInvoiceItemRow = () => {
+    const container = document.getElementById('invoiceItemsContainer');
+    const rowDiv = document.createElement('div');
+    rowDiv.className = 'row mb-2 align-items-center';
+    rowDiv.innerHTML = `
+      <div class="col"><select class="form-control product-select-inv">${products.map(p => `<option value="${p.id}">${p.name} (${p.price} ج.م)</option>`).join('')}</select></div>
+      <div class="col"><input type="number" class="form-control qty-inv" placeholder="الكمية" min="1" value="1"></div>
+      <div class="col"><button class="btn btn-danger btn-sm" onclick="this.parentElement.parentElement.remove()">حذف</button></div>
+    `;
+    container.appendChild(rowDiv);
+  };
+
+  window.createInvoice = () => {
+    const customerId = document.getElementById('invoiceCustomer').value || null;
+    const rows = document.querySelectorAll('#invoiceItemsContainer .row');
+    let items = [];
+    let valid = true;
+    rows.forEach(row => {
+      const prodId = parseInt(row.querySelector('.product-select-inv').value);
+      const qty = parseInt(row.querySelector('.qty-inv').value);
+      const product = products.find(p => p.id === prodId);
+      if (!product || isNaN(qty) || qty <= 0) valid = false;
+      else items.push({ productId: prodId, quantity: qty, price: product.price });
+    });
+    if (!valid || items.length === 0) return alert('أضف منتجات بصحة صحيحة');
+
+    // التحقق من الكمية
+    for (let item of items) {
+      const prod = products.find(p => p.id === item.productId);
+      if (prod.quantity < item.quantity) return alert(`المنتج ${prod.name} متوفر منه ${prod.quantity} فقط`);
+    }
+
+    // إنشاء الفاتورة
+    const newInvoiceId = invoices.length ? Math.max(...invoices.map(i => i.id)) + 1 : 1;
+    const invoiceNumber = 'INV-' + new Date().getTime();
+    const date = new Date().toISOString().slice(0,10);
+    let total = 0;
+    items.forEach(it => { total += it.price * it.quantity; });
+
+    const newInvoice = { id: newInvoiceId, invoiceNumber, customerId, date, total };
+    invoices.push(newInvoice);
+
+    // إنشاء بنود الفاتورة
+    items.forEach((it, idx) => {
+      const newItemId = invoiceItems.length ? Math.max(...invoiceItems.map(ii => ii.id)) + 1 + idx : 1 + idx;
+      invoiceItems.push({ id: newItemId, invoiceId: newInvoiceId, productId: it.productId, quantity: it.quantity, price: it.price });
+      // تحديث المخزون
+      const product = products.find(p => p.id === it.productId);
+      product.quantity -= it.quantity;
+    });
+
+    saveAll();
+    renderInvoices();
+    bootstrap.Modal.getInstance(document.getElementById('newInvoiceModal')).hide();
+    document.getElementById('invoiceItemsContainer').innerHTML = '';
+    loadCustomersSelect(); // لتحديث القوائم
+    alert('تم إنشاء الفاتورة بنجاح');
+  };
+
+  function renderInvoices() {
+    const tbody = document.querySelector('#invoicesTable tbody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    invoices.forEach(inv => {
+      tbody.innerHTML += `<tr>
+        <td>${inv.invoiceNumber}</td>
+        <td>${getCustomerName(inv.customerId)}</td>
+        <td>${inv.date}</td>
+        <td>${inv.total} ج.م</td>
+        <td>
+          <button class="btn btn-sm btn-info" onclick="exportInvoicePDF(${inv.id})">PDF</button>
+          <button class="btn btn-sm btn-secondary" onclick="exportInvoiceCSV(${inv.id})">CSV</button>
+        </td>
+        <td><button class="btn btn-sm btn-primary" onclick="showInvoiceDetails(${inv.id})">تفاصيل</button></td>
+      </tr>`;
+    });
+  }
+
+  window.showInvoiceDetails = (invId) => {
+    const inv = invoices.find(i => i.id === invId);
+    const items = invoiceItems.filter(it => it.invoiceId === invId);
+    let html = `<strong>رقم الفاتورة:</strong> ${inv.invoiceNumber}<br><strong>العميل:</strong> ${getCustomerName(inv.customerId)}<br><strong>التاريخ:</strong> ${inv.date}<br><hr><ul>`;
+    items.forEach(it => {
+      const prod = products.find(p => p.id === it.productId);
+      html += `<li>${prod ? prod.name : 'منتج محذوف'} : ${it.quantity} × ${it.price} = ${it.quantity*it.price} ج.م</li>`;
+    });
+    html += `</ul><strong>الإجمالي: ${inv.total} ج.م</strong>`;
+    document.getElementById('detailsContent').innerHTML = html;
+    new bootstrap.Modal(document.getElementById('detailsModal')).show();
+  };
+
+  // تصدير PDF
+  window.exportInvoicePDF = async (invId) => {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+    const inv = invoices.find(i => i.id === invId);
+    const items = invoiceItems.filter(it => it.invoiceId === invId);
+    const tableData = items.map(it => {
+      const prod = products.find(p => p.id === it.productId);
+      return [prod ? prod.name : '?', it.quantity, it.price, it.quantity * it.price];
+    });
+    doc.text(`فاتورة رقم: ${inv.invoiceNumber}`, 10, 10);
+    doc.text(`التاريخ: ${inv.date}`, 10, 20);
+    doc.text(`العميل: ${getCustomerName(inv.customerId)}`, 10, 30);
+    doc.autoTable({
+      startY: 40,
+      head: [['المنتج', 'الكمية', 'السعر', 'الإجمالي']],
+      body: tableData,
+      foot: [['', '', 'الإجمالي', inv.total]],
+    });
+    doc.save(`invoice_${inv.invoiceNumber}.pdf`);
+  };
+
+  window.exportInvoiceCSV = (invId) => {
+    const inv = invoices.find(i => i.id === invId);
+    const items = invoiceItems.filter(it => it.invoiceId === invId);
+    let csvRows = [["المنتج","الكمية","السعر","الإجمالي"]];
+    items.forEach(it => {
+      const prod = products.find(p => p.id === it.productId);
+      csvRows.push([prod.name, it.quantity, it.price, it.quantity*it.price]);
+    });
+    csvRows.push(["","","الإجمالي",inv.total]);
+    const csvContent = csvRows.map(row => row.join(",")).join("\n");
+    const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(blob);
+    link.href = url;
+    link.setAttribute("download", `invoice_${inv.invoiceNumber}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // ------------------------- تحليل البيانات -------------------------
+  let salesChart, topChart;
+  function updateAnalytics() {
+    // المبيعات الشهرية من الفواتير
+    const salesMap = new Map();
+    invoices.forEach(inv => {
+      const month = inv.date.slice(0,7);
+      salesMap.set(month, (salesMap.get(month) || 0) + inv.total);
+    });
+    const months = Array.from(salesMap.keys()).sort();
+    const salesValues = months.map(m => salesMap.get(m));
+
+    if (salesChart) salesChart.destroy();
+    const ctx = document.getElementById('salesChart').getContext('2d');
+    salesChart = new Chart(ctx, {
+      type: 'line',
+      data: { labels: months, datasets: [{ label: 'المبيعات (ج.م)', data: salesValues, borderColor: 'blue' }] }
+    });
+
+    // أفضل المنتجات مبيعاً
+    const prodSales = new Map();
+    invoiceItems.forEach(item => {
+      prodSales.set(item.productId, (prodSales.get(item.productId) || 0) + item.quantity);
+    });
+    const topProds = Array.from(prodSales.entries()).sort((a,b)=>b[1]-a[1]).slice(0,5);
+    const topNames = topProds.map(([pid]) => { let p = products.find(p=>p.id===pid); return p ? p.name : '?'; });
+    const topQtys = topProds.map(([,q]) => q);
+    if (topChart) topChart.destroy();
+    topChart = new Chart(document.getElementById('topProductsChart'), {
+      type: 'bar',
+      data: { labels: topNames, datasets: [{ label: 'الكمية المباعة', data: topQtys, backgroundColor: 'green' }] }
+    });
+
+    // منخفضة المخزون
+    const lowStock = products.filter(p => p.quantity < 10);
+    const lowList = document.getElementById('lowStockList');
+    if (lowList) lowList.innerHTML = lowStock.map(p => `<li class="list-group-item">${p.name} - الكمية: ${p.quantity}</li>`).join('') || '<li class="list-group-item">لا توجد منتجات منخفضة</li>';
+
+    // ملخص
+    const totalRevenue = invoices.reduce((sum,i)=>sum+i.total,0);
+    document.getElementById('summaryStats').innerHTML = `<p>عدد الفواتير: ${invoices.length}</p><p>إجمالي الإيرادات: ${totalRevenue} ج.م</p><p>عدد المنتجات: ${products.length}</p>`;
+  }
+
+  // ------------------------- التهيئة والربط -------------------------
+  window.onload = () => {
+    loadData();
+    renderProducts();
+    renderInvoices();
+    loadCustomersSelect();
+    updateAnalytics();
+    document.getElementById('searchProduct').addEventListener('input', renderProducts);
+    // عند التبديل إلى تبويب التحليل، نحدث البيانات
+    document.querySelector('button[data-bs-target="#analysis"]').addEventListener('click', updateAnalytics);
+    // إضافة سطر فارغ في مودال الفاتورة
+    addInvoiceItemRow();
+  };
+</script>
+</body>
+</html>
